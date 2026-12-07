@@ -1,8 +1,3 @@
-/*
- * scores.c - Lecture / écriture des meilleurs scores.
- *
- * Une ligne par score dans scores.txt :   score;niveau;nom
- */
 #include "scores.h"
 
 #include <stdio.h>
@@ -20,7 +15,6 @@ int scores_charger(Score scores[], int max)
     while (nb < max && fgets(ligne, sizeof ligne, f) != NULL) {
         Score s;
 
-        /* %20[^\n] : au plus NOM_MAX caractères, jusqu'à la fin de la ligne */
         if (sscanf(ligne, "%d;%d;%20[^\r\n]", &s.score, &s.niveau, s.nom) == 3) {
             scores[nb++] = s;
         }
@@ -55,7 +49,6 @@ int scores_est_qualifie(int score)
     return nb < SCORES_MAX || score > scores[nb - 1].score;
 }
 
-/* Copie le nom en retirant ce qui casserait le fichier ou l'affichage. */
 static void nettoyer_nom(char *dest, const char *source)
 {
     size_t i = 0;
@@ -90,14 +83,13 @@ int scores_ajouter(const char *nom, int score, int niveau)
     if (score <= 0) {
         return 0;
     }
-    /* position d'insertion : après les scores supérieurs ou égaux */
     while (rang < nb && scores[rang].score >= score) {
         rang++;
     }
     if (rang >= SCORES_MAX) {
         return 0;
     }
-    for (i = nb; i > rang; i--) {           /* décalage vers le bas */
+    for (i = nb; i > rang; i--) {
         scores[i] = scores[i - 1];
     }
     nettoyer_nom(scores[rang].nom, nom);

@@ -1,27 +1,3 @@
-/*
- * sauvegarde.c - Sauvegarde et chargement d'une partie (fichier texte).
- *
- * Exemple de fichier :
- *
- *     PLUMES-SAUVEGARDE 1
- *     niveau 3
- *     vies 2
- *     score 9400
- *     temps 41250                     (ms écoulées dans le niveau)
- *     heros 9 4 0 -1                  (x y, puis direction du regard)
- *     minuteries 41400 41300 42000 1  (balle, flèches, clignotants, visibles)
- *     balles 1
- *     12 3 -1 1                       (x y dx dy, une ligne par balle)
- *     plateau                         (LIGNES lignes de chiffres 0-9)
- *     90000000000000000009
- *     ...
- *     pousses                         (1 = bloc déjà poussé)
- *     ...
- *     fleches                         (direction d'un bloc flèche, 0 à 4)
- *     ...
- *     glisse                          (1 = bloc flèche en mouvement)
- *     ...
- */
 #include "sauvegarde.h"
 
 #include <stdio.h>
@@ -48,18 +24,12 @@ int sauvegarde_nom_fichier(const char *nom, char *chemin, size_t taille)
     }
     memcpy(chemin, debut, longueur);
     chemin[longueur] = '\0';
-    if (strchr(chemin, '.') == NULL) {          /* pas d'extension : on l'ajoute */
+    if (strchr(chemin, '.') == NULL) {
         strcat(chemin, EXTENSION_SAUVEGARDE);
     }
     return 1;
 }
 
-/*
- * Écrit une grille de LIGNES x COLONNES chiffres.
- *   IN  f      : fichier ouvert en écriture
- *   IN  titre  : mot écrit avant la grille
- *   IN  grille : valeurs de 0 à 9
- */
 static void ecrire_grille(FILE *f, const char *titre,
                           char grille[LIGNES][COLONNES])
 {
@@ -76,7 +46,6 @@ static void ecrire_grille(FILE *f, const char *titre,
 
 int sauvegarde_ecrire(const char *chemin, const Niveau *n, const Partie *partie)
 {
-    /* copie modifiable : ecrire_grille() reçoit des tableaux non const */
     static Niveau copie;
     FILE *f = fopen(chemin, "w");
     int i;
@@ -107,14 +76,6 @@ int sauvegarde_ecrire(const char *chemin, const Niveau *n, const Partie *partie)
     return fclose(f) == 0;
 }
 
-/*
- * Lit une grille écrite par ecrire_grille().
- *   IN  f      : fichier ouvert en lecture
- *   IN  titre  : mot attendu avant la grille
- *   IN  max    : valeur maximale permise dans la grille
- *   OUT grille : valeurs lues
- *   Renvoie 1 si la grille est complète et valide, 0 sinon.
- */
 static int lire_grille(FILE *f, const char *titre, int max,
                        char grille[LIGNES][COLONNES])
 {
@@ -141,13 +102,6 @@ static int lire_grille(FILE *f, const char *titre, int max,
     return 1;
 }
 
-/*
- * Contrôle un plateau relu : le héros et les balles ne sont jamais écrits
- * dans le plateau (chiffres 7 et 8 interdits), et le héros doit être sur une
- * case où il peut se trouver.
- *   IN  n : niveau relu
- *   Renvoie 1 si le plateau est cohérent, 0 sinon.
- */
 static int plateau_valide(const Niveau *n)
 {
     int x, y;
@@ -185,7 +139,6 @@ int sauvegarde_lire(const char *chemin, int nb_niveaux, Niveau *n,
         return 0;
     }
 
-    /* on part du niveau d'origine (nom, ...), puis on applique la sauvegarde */
     if (!niveau_charger(n, numero, erreur_niveau, sizeof erreur_niveau)) {
         fclose(f);
         snprintf(erreur, taille_erreur, "%s", erreur_niveau);
@@ -209,7 +162,6 @@ int sauvegarde_lire(const char *chemin, int nb_niveaux, Niveau *n,
           && (b->dx == 1 || b->dx == -1) && (b->dy == 1 || b->dy == -1);
     }
     if (ok) {
-        /* fin de la dernière ligne lue par fscanf, puis les quatre grilles */
         ok = fgets(ligne, sizeof ligne, f) != NULL
           && lire_grille(f, "plateau", 9, n->cases)
           && lire_grille(f, "pousses", 1, n->deja_pousse)

@@ -1,10 +1,3 @@
-/*
- * terminal.c - Implémentation de la couche terminal.
- *
- * Deux versions du même module, choisies à la compilation :
- *   - Windows : <conio.h> (_kbhit/_getch) et l'API console ;
- *   - Linux / macOS : <termios.h> (mode non canonique) et select().
- */
 #define _POSIX_C_SOURCE 200809L
 
 #include "terminal.h"
@@ -14,43 +7,40 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int couleurs_actives = 1;   /* le terminal comprend-il les codes ANSI ? */
+static int couleurs_actives = 1;
 static int initialise = 0;
 
-/* Codes ANSI "256 couleurs" (38;5;n = texte, 48;5;n = fond). Ils sont
- * compris par Windows 10+, Windows Terminal et les terminaux Linux / macOS.
- * Chaque code commence par 0 (remise à zéro) : un style est toujours complet. */
 static const char *const CODES_COULEUR[] = {
-    "\033[0m",                          /* COULEUR_NORMAL                */
-    "\033[0;38;5;242m",                 /* COULEUR_GRIS                  */
-    "\033[0;1;38;5;203m",               /* COULEUR_ROUGE                 */
-    "\033[0;1;38;5;84m",                /* COULEUR_VERT                  */
-    "\033[0;1;38;5;220m",               /* COULEUR_JAUNE   (or)          */
-    "\033[0;38;5;75m",                  /* COULEUR_BLEU                  */
-    "\033[0;1;38;5;213m",               /* COULEUR_MAGENTA (fantômes)    */
-    "\033[0;38;5;87m",                  /* COULEUR_CYAN                  */
-    "\033[0;1;38;5;225m",               /* COULEUR_GRAS                  */
-    "\033[0;38;5;189m",                 /* COULEUR_TEXTE   lavande       */
-    "\033[0;38;5;103m",                 /* COULEUR_DISCRET               */
-    "\033[0;38;5;98m",                  /* COULEUR_CADRE                 */
-    "\033[0;1;38;5;177m",               /* COULEUR_ACCENT                */
-    "\033[0;38;5;92m",                  /* COULEUR_MUR                   */
-    "\033[0;38;5;237m",                 /* COULEUR_SOL                   */
-    "\033[0;1;38;5;209m",               /* COULEUR_ORANGE                */
-    "\033[0;38;5;61m",                  /* COULEUR_PIEGE_OFF             */
-    "\033[0;1;38;5;252m",               /* COULEUR_ARGENT                */
-    "\033[0;1;38;5;173m",               /* COULEUR_BRONZE                */
-    "\033[0;1;38;5;231;48;5;55m",       /* COULEUR_BARRE                 */
-    "\033[0;38;5;183;48;5;55m",         /* COULEUR_BARRE_DOUX            */
-    "\033[0;1;38;5;231;48;5;98m",       /* COULEUR_SELECTION             */
-    "\033[0;38;5;54m",                  /* COULEUR_OMBRE                 */
-    "\033[0;38;5;93m",                  /* COULEUR_DEGRADE_1             */
-    "\033[0;38;5;99m",                  /* COULEUR_DEGRADE_2             */
-    "\033[0;38;5;135m",                 /* COULEUR_DEGRADE_3             */
-    "\033[0;38;5;141m",                 /* COULEUR_DEGRADE_4             */
-    "\033[0;38;5;177m",                 /* COULEUR_DEGRADE_5             */
-    "\033[0;38;5;183m",                 /* COULEUR_DEGRADE_6             */
-    "\033[0;1;38;5;231;48;5;60m"        /* COULEUR_TOUCHE                */
+    "\033[0m",
+    "\033[0;38;5;242m",
+    "\033[0;1;38;5;203m",
+    "\033[0;1;38;5;84m",
+    "\033[0;1;38;5;220m",
+    "\033[0;38;5;75m",
+    "\033[0;1;38;5;213m",
+    "\033[0;38;5;87m",
+    "\033[0;1;38;5;225m",
+    "\033[0;38;5;189m",
+    "\033[0;38;5;103m",
+    "\033[0;38;5;98m",
+    "\033[0;1;38;5;177m",
+    "\033[0;38;5;92m",
+    "\033[0;38;5;237m",
+    "\033[0;1;38;5;209m",
+    "\033[0;38;5;61m",
+    "\033[0;1;38;5;252m",
+    "\033[0;1;38;5;173m",
+    "\033[0;1;38;5;231;48;5;55m",
+    "\033[0;38;5;183;48;5;55m",
+    "\033[0;1;38;5;231;48;5;98m",
+    "\033[0;38;5;54m",
+    "\033[0;38;5;93m",
+    "\033[0;38;5;99m",
+    "\033[0;38;5;135m",
+    "\033[0;38;5;141m",
+    "\033[0;38;5;177m",
+    "\033[0;38;5;183m",
+    "\033[0;1;38;5;231;48;5;60m"
 };
 
 const char *term_couleur(Couleur c)
@@ -72,19 +62,15 @@ int term_attendre_touche(void)
 void term_vider_touches(void)
 {
     while (term_lire_touche() != TOUCHE_AUCUNE) {
-        /* on jette */
     }
 }
 
-/* Supprime le '\n' (et le '\r' éventuel) à la fin d'une ligne lue. */
 static void couper_fin_ligne(char *s)
 {
     s[strcspn(s, "\r\n")] = '\0';
 }
 
-/* ======================================================================== */
 #ifdef _WIN32
-/* ============================== WINDOWS ================================= */
 
 #include <conio.h>
 #include <io.h>
@@ -111,13 +97,9 @@ int term_init(void)
         return 0;
     }
 
-    /* Windows 10+ : on active les séquences ANSI (couleurs, curseur).
-     * Sur un Windows plus ancien, on se passe simplement des couleurs. */
     mode = mode_initial | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
     couleurs_actives = SetConsoleMode(sortie, mode) ? 1 : 0;
 
-    /* Les fichiers sources sont en UTF-8 : on demande à la console de
-     * l'afficher correctement (accents). */
     page_code_initiale = GetConsoleOutputCP();
     SetConsoleOutputCP(CP_UTF8);
 
@@ -150,7 +132,7 @@ int term_lire_touche(void)
         return TOUCHE_AUCUNE;
     }
     c = _getch();
-    if (c == 0 || c == 224) {          /* touche étendue : 2e code à lire */
+    if (c == 0 || c == 224) {
         switch (_getch()) {
         case 72: return TOUCHE_HAUT;
         case 80: return TOUCHE_BAS;
@@ -236,9 +218,7 @@ void term_pause_ms(int ms)
     Sleep((DWORD)ms);
 }
 
-/* ======================================================================== */
 #else
-/* =========================== LINUX / macOS ============================== */
 
 #include <signal.h>
 #include <sys/select.h>
@@ -249,7 +229,6 @@ void term_pause_ms(int ms)
 static struct termios termios_initial;
 static struct timespec instant_depart;
 
-/* Mode "jeu" : pas d'attente de la touche Entrée, pas d'écho. */
 static void appliquer_mode(int jeu)
 {
     struct termios t = termios_initial;
@@ -262,8 +241,6 @@ static void appliquer_mode(int jeu)
     tcsetattr(STDIN_FILENO, TCSANOW, &t);
 }
 
-/* Ctrl+C, fermeture du terminal... : on rend un terminal propre.
- * (Seules des fonctions autorisées dans un gestionnaire de signal.) */
 static void sur_signal(int numero)
 {
     static const char remise_a_zero[] = "\033[0m\033[?25h\n";
@@ -271,7 +248,6 @@ static void sur_signal(int numero)
     if (initialise) {
         tcsetattr(STDIN_FILENO, TCSANOW, &termios_initial);
         if (write(STDOUT_FILENO, remise_a_zero, sizeof remise_a_zero - 1) < 0) {
-            /* rien à faire de plus */
         }
     }
     _exit(128 + numero);
@@ -311,7 +287,6 @@ void term_restaurer(void)
     tcsetattr(STDIN_FILENO, TCSANOW, &termios_initial);
 }
 
-/* Lit un octet en attendant au plus attente_ms. Renvoie -1 s'il n'y a rien. */
 static int lire_octet(int attente_ms)
 {
     fd_set lecture;
@@ -339,8 +314,6 @@ int term_lire_touche(void)
         return TOUCHE_AUCUNE;
     }
     if (c == 27) {
-        /* Les flèches envoient 3 octets : ESC [ A/B/C/D (ou ESC O A...).
-         * Un ESC seul correspond à la touche Échap. */
         int c1 = lire_octet(30);
         int c2;
 
@@ -357,7 +330,6 @@ int term_lire_touche(void)
         case 'C': return TOUCHE_DROITE;
         case 'D': return TOUCHE_GAUCHE;
         default:
-            /* autre séquence (F1, Suppr...) : on la lit jusqu'au bout */
             while (c2 >= 0 && !(c2 >= 64 && c2 <= 126)) {
                 c2 = lire_octet(5);
             }

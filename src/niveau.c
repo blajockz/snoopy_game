@@ -1,37 +1,14 @@
-/*
- * niveau.c - Chargement et validation des niveaux, mots de passe.
- *
- * Format d'un fichier niveau (niveaux/niveauN.txt) :
- *
- *     ; une ligne qui commence par ';' est un commentaire
- *     nom=Premiers pas
- *     90000000000000000009
- *     ...                      (LIGNES lignes de COLONNES chiffres)
- *
- * Chiffres : 0 vide, 1 cassable, 2 flèche, 3 piège, 4 invincible,
- *            5 clignotant, 6 poussable, 7 héros, 8 balle, 9 oiseau.
- *
- * Mots de passe : niveaux/mots_de_passe.txt, une ligne par niveau, dans
- * l'ordre (ligne 1 = niveau 1).
- */
 #include "niveau.h"
 
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
-/* Dossiers essayés pour trouver les niveaux : selon l'IDE, l'exécutable
- * n'est pas toujours lancé depuis la racine du projet. */
 static const char *const DOSSIERS[] = {
     "niveaux/", "../niveaux/", "../../niveaux/"
 };
 #define NB_DOSSIERS (sizeof DOSSIERS / sizeof DOSSIERS[0])
 
-/*
- * Ouvre un fichier du dossier des niveaux.
- *   IN  nom : nom du fichier (sans le dossier)
- *   Renvoie le fichier ouvert en lecture, ou NULL s'il est introuvable.
- */
 static FILE *ouvrir_dans_niveaux(const char *nom)
 {
     char chemin[CHEMIN_MAX];
@@ -49,11 +26,6 @@ static FILE *ouvrir_dans_niveaux(const char *nom)
     return NULL;
 }
 
-/*
- * Ouvre le fichier d'un niveau.
- *   IN  numero : numéro du niveau
- *   Renvoie le fichier ouvert, ou NULL.
- */
 static FILE *ouvrir_niveau(int numero)
 {
     char nom[32];
@@ -97,14 +69,6 @@ void niveau_compter_oiseaux(Niveau *n)
     }
 }
 
-/*
- * Vérifie, par un parcours en largeur (BFS) depuis le héros, que chaque
- * oiseau peut être atteint. Seuls les blocs définitifs (invincibles et
- * pièges) sont considérés comme infranchissables : les autres peuvent être
- * cassés, poussés ou disparaître.
- *   IN  n : niveau chargé
- *   Renvoie 1 si tous les oiseaux sont accessibles, 0 sinon.
- */
 static int oiseaux_accessibles(const Niveau *n)
 {
     static const int DX[4] = { 1, -1, 0, 0 };
@@ -140,10 +104,6 @@ static int oiseaux_accessibles(const Niveau *n)
     return trouves == n->oiseaux_restants;
 }
 
-/*
- * Place les minuteries et l'état initial d'un niveau neuf.
- *   IN/OUT n : niveau dont le plateau vient d'être lu
- */
 static void preparer_nouvelle_tentative(Niveau *n)
 {
     n->temps_ms = 0;
@@ -187,7 +147,6 @@ int niveau_charger(Niveau *n, int numero, char *erreur, size_t taille_erreur)
             continue;
         }
 
-        /* --- une ligne du plateau : exactement COLONNES chiffres --- */
         if (y >= LIGNES || longueur != COLONNES) {
             snprintf(erreur, taille_erreur,
                      "niveau %d : le plateau doit faire %d lignes de %d "
@@ -220,8 +179,6 @@ int niveau_charger(Niveau *n, int numero, char *erreur, size_t taille_erreur)
                     fclose(f);
                     return 0;
                 }
-                /* première balle vers le bas à droite, la seconde vers le
-                 * bas à gauche : leurs trajets ne se superposent pas */
                 n->balles[n->nb_balles].pos.x = x;
                 n->balles[n->nb_balles].pos.y = y;
                 n->balles[n->nb_balles].dx = (n->nb_balles == 0) ? 1 : -1;
@@ -235,7 +192,6 @@ int niveau_charger(Niveau *n, int numero, char *erreur, size_t taille_erreur)
     }
     fclose(f);
 
-    /* --- validation --- */
     if (y != LIGNES) {
         snprintf(erreur, taille_erreur,
                  "niveau %d : %d lignes trouvées au lieu de %d", numero, y,
@@ -259,12 +215,6 @@ int niveau_charger(Niveau *n, int numero, char *erreur, size_t taille_erreur)
     return 1;
 }
 
-/*
- * Copie un mot de passe en majuscules, sans les espaces autour.
- *   IN  source : texte d'origine
- *   OUT dest   : texte nettoyé
- *   IN  taille : taille du tampon `dest`
- */
 static void normaliser(const char *source, char *dest, size_t taille)
 {
     size_t i = 0;

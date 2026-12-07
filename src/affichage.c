@@ -1,17 +1,3 @@
-/*
- * affichage.c - Dessin du plateau et des écrans (interface violette).
- *
- * L'interface est conçue pour un terminal de 80 x 24 : une barre de titre,
- * des panneaux encadrés, un logo en dégradé de violet et des menus que l'on
- * parcourt avec les flèches. Elle n'utilise que des codes couleur ANSI et des
- * caractères Unicode présents dans les polices de console.
- *
- * Optimisations d'affichage :
- *   - l'image est redessinée "sur place" (curseur ramené en haut à gauche),
- *     jamais en effaçant tout l'écran : pas de scintillement ;
- *   - stdout est entièrement tamponné : une image = un seul appel système ;
- *   - un code couleur n'est émis que lorsque la couleur change réellement.
- */
 #include "affichage.h"
 
 #include <stdarg.h>
@@ -20,31 +6,20 @@
 
 #include "config.h"
 
-#define MARGE            "  "   /* marge à gauche de chaque ligne            */
-#define LARGEUR_ECRAN    76     /* colonnes utiles (terminal de 80)          */
-#define ECART            2      /* espace entre deux panneaux côte à côte    */
-#define LARGEUR_PANNEAU  28     /* panneau d'état à droite du plateau        */
-#define UNITES_TEMPS     ((int)(TEMPS_NIVEAU_MS / UNITE_TEMPS_MS))  /* 60   */
+#define MARGE            "  "
+#define LARGEUR_ECRAN    76
+#define ECART            2
+#define LARGEUR_PANNEAU  28
+#define UNITES_TEMPS     ((int)(TEMPS_NIVEAU_MS / UNITE_TEMPS_MS))
 
-/* Raccourci : séquence de la couleur COULEUR_x */
 #define C(x) term_couleur(COULEUR_##x)
 
-/* ======================================================================== */
-/* Outils sur les chaînes UTF-8 / ANSI                                       */
-/* ======================================================================== */
-
-/*
- * Nombre de colonnes occupées à l'écran par une chaîne : les séquences ANSI
- * ne comptent pas, et un caractère UTF-8 (plusieurs octets) compte pour un.
- *   IN  s : chaîne
- *   Renvoie la largeur affichée.
- */
 static int largeur_visible(const char *s)
 {
     int n = 0;
 
     while (*s != '\0') {
-        if (*s == '\033') {             /* séquence ESC [ ... lettre */
+        if (*s == '\033') {
             s++;
             if (*s == '[') {
                 s++;
@@ -57,7 +32,7 @@ static int largeur_visible(const char *s)
             }
             continue;
         }
-        if (((unsigned char)*s & 0xC0) != 0x80) {   /* pas un octet de suite */
+        if (((unsigned char)*s & 0xC0) != 0x80) {
             n++;
         }
         s++;
@@ -65,12 +40,6 @@ static int largeur_visible(const char *s)
     return n;
 }
 
-/*
- * Ajoute une chaîne à la fin d'un tampon, sans jamais déborder.
- *   IN/OUT dest   : tampon
- *   IN     taille : taille du tampon
- *   IN     s      : chaîne à ajouter
- */
 static void ajouter(char *dest, size_t taille, const char *s)
 {
     size_t l = strlen(dest);
@@ -80,7 +49,6 @@ static void ajouter(char *dest, size_t taille, const char *s)
     }
 }
 
-/* Ajoute `n` fois la chaîne `s` (même paramètres que ajouter). */
 static void ajouter_repete(char *dest, size_t taille, const char *s, int n)
 {
     while (n-- > 0) {
@@ -88,14 +56,12 @@ static void ajouter_repete(char *dest, size_t taille, const char *s, int n)
     }
 }
 
-/* Ajoute `s` puis des espaces pour occuper exactement `largeur` colonnes. */
 static void ajouter_cale(char *dest, size_t taille, const char *s, int largeur)
 {
     ajouter(dest, taille, s);
     ajouter_repete(dest, taille, " ", largeur - largeur_visible(s));
 }
 
-/* Affiche `n` espaces. */
 static void espaces(int n)
 {
     while (n-- > 0) {
@@ -103,11 +69,6 @@ static void espaces(int n)
     }
 }
 
-/*
- * N'envoie le code couleur au terminal que si la couleur change.
- *   IN/OUT courante : couleur actuellement active
- *   IN     voulue   : couleur souhaitée
- */
 static void choisir_couleur(Couleur *courante, Couleur voulue)
 {
     if (*courante != voulue) {
@@ -116,16 +77,11 @@ static void choisir_couleur(Couleur *courante, Couleur voulue)
     }
 }
 
-/* ======================================================================== */
-/* Lignes simples                                                            */
-/* ======================================================================== */
-
 static void ligne_vide(void)
 {
     term_fin_ligne();
 }
 
-/* Ligne de texte dans la couleur du thème, façon printf. */
 static void ligne(const char *format, ...)
 {
     va_list arguments;
@@ -138,7 +94,6 @@ static void ligne(const char *format, ...)
     term_fin_ligne();
 }
 
-/* Ligne centrée dans la largeur de l'écran. */
 static void ligne_centree(Couleur couleur, const char *texte)
 {
     printf(MARGE);
@@ -147,11 +102,6 @@ static void ligne_centree(Couleur couleur, const char *texte)
     term_fin_ligne();
 }
 
-/*
- * Barre de titre pleine largeur : "♫ PLUMES │ section ......... droite".
- *   IN  section : partie gauche après le nom du jeu
- *   IN  droite  : texte aligné à droite ("" si aucun)
- */
 static void barre_titre(const char *section, const char *droite)
 {
     char gauche[64], milieu[160], fin[64];
@@ -169,11 +119,6 @@ static void barre_titre(const char *section, const char *droite)
     term_fin_ligne();
 }
 
-/*
- * Ligne d'aide : touches présentées comme des touches de clavier.
- *   IN  paires    : { touche, action, touche, action, ... }
- *   IN  nb_paires : nombre de couples touche / action
- */
 static void ligne_aide(const char *const paires[], int nb_paires)
 {
     int i;
@@ -187,7 +132,6 @@ static void ligne_aide(const char *const paires[], int nb_paires)
     term_fin_ligne();
 }
 
-/* "[une touche] action" précédé d'une ligne vide. */
 static void invite_touche(const char *action)
 {
     const char *const aide[] = { "une touche", action };
@@ -196,41 +140,27 @@ static void invite_touche(const char *action)
     ligne_aide(aide, 1);
 }
 
-/* ======================================================================== */
-/* Panneaux encadrés                                                         */
-/* ======================================================================== */
-/* Un panneau est préparé ligne par ligne en mémoire, puis affiché. Cela
- * permet de poser deux panneaux côte à côte, ou un panneau à droite du
- * plateau, sans calcul de positionnement compliqué. */
-
 #define PANNEAU_LIGNES  24
 #define PANNEAU_OCTETS  768
 
 typedef struct {
-    int  largeur;                       /* bordures comprises */
-    int  nb;                            /* lignes déjà écrites */
+    int  largeur;
+    int  nb;
     char l[PANNEAU_LIGNES][PANNEAU_OCTETS];
 } Panneau;
 
-/* Réserve une nouvelle ligne (vide) dans le panneau et la renvoie. */
 static char *panneau_nouvelle_ligne(Panneau *p)
 {
     char *l;
 
     if (p->nb >= PANNEAU_LIGNES) {
-        p->nb = PANNEAU_LIGNES - 1;     /* sécurité : jamais de débordement */
+        p->nb = PANNEAU_LIGNES - 1;
     }
     l = p->l[p->nb++];
     l[0] = '\0';
     return l;
 }
 
-/*
- * Bordure horizontale, avec un titre éventuel : ╭─ TITRE ──────╮
- *   IN/OUT p              : panneau
- *   IN     gauche, droite : caractères des coins
- *   IN     titre          : titre, ou NULL
- */
 static void panneau_bordure(Panneau *p, const char *gauche, const char *droite,
                             const char *titre)
 {
@@ -252,7 +182,6 @@ static void panneau_bordure(Panneau *p, const char *gauche, const char *droite,
     ajouter(l, PANNEAU_OCTETS, C(NORMAL));
 }
 
-/* Commence un panneau de `largeur` colonnes avec un titre. */
 static void panneau_debut(Panneau *p, int largeur, const char *titre)
 {
     p->largeur = largeur;
@@ -260,25 +189,16 @@ static void panneau_debut(Panneau *p, int largeur, const char *titre)
     panneau_bordure(p, "╭", "╮", titre);
 }
 
-/* Ligne de séparation à l'intérieur du panneau. */
 static void panneau_separateur(Panneau *p, const char *titre)
 {
     panneau_bordure(p, "├", "┤", titre);
 }
 
-/* Termine le panneau. */
 static void panneau_fin(Panneau *p)
 {
     panneau_bordure(p, "╰", "╯", NULL);
 }
 
-/*
- * Ligne de contenu : │ texte │, complétée par des espaces.
- *   IN/OUT p     : panneau
- *   IN     style : couleur par défaut du texte ; si le style a un fond
- *                  (ligne sélectionnée d'un menu), toute la ligne est colorée
- *   IN     texte : contenu (peut contenir des codes couleur)
- */
 static void panneau_contenu(Panneau *p, Couleur style, const char *texte)
 {
     char *l = panneau_nouvelle_ligne(p);
@@ -296,7 +216,6 @@ static void panneau_contenu(Panneau *p, Couleur style, const char *texte)
     ajouter(l, PANNEAU_OCTETS, C(NORMAL));
 }
 
-/* Ligne de contenu façon printf, dans la couleur de texte du thème. */
 static void panneau_texte(Panneau *p, const char *format, ...)
 {
     char texte[PANNEAU_OCTETS];
@@ -308,7 +227,6 @@ static void panneau_texte(Panneau *p, const char *format, ...)
     panneau_contenu(p, COULEUR_TEXTE, texte);
 }
 
-/* Ligne "étiquette ........ valeur" : valeur alignée à droite. */
 static void panneau_gauche_droite(Panneau *p, const char *gauche,
                                   const char *droite)
 {
@@ -322,8 +240,6 @@ static void panneau_gauche_droite(Panneau *p, const char *gauche,
     panneau_contenu(p, COULEUR_TEXTE, texte);
 }
 
-/* Ajoute des lignes vides jusqu'à avoir `nb` lignes (bordure du haut
- * comprise) : pour que deux panneaux voisins aient la même hauteur. */
 static void panneau_completer(Panneau *p, int nb)
 {
     while (p->nb < nb && p->nb < PANNEAU_LIGNES - 1) {
@@ -331,12 +247,6 @@ static void panneau_completer(Panneau *p, int nb)
     }
 }
 
-/*
- * Affiche un panneau, ou deux côte à côte.
- *   IN  gauche  : premier panneau
- *   IN  droite  : second panneau, ou NULL
- *   IN  retrait : décalage vers la droite, en colonnes
- */
 static void afficher_panneaux(const Panneau *gauche, const Panneau *droite,
                               int retrait)
 {
@@ -362,14 +272,6 @@ static void afficher_panneaux(const Panneau *gauche, const Panneau *droite,
     }
 }
 
-/*
- * Ajoute une barre de progression ████░░░░ à un tampon.
- *   IN/OUT dest    : tampon
- *   IN     taille  : taille du tampon
- *   IN     valeur  : valeur actuelle
- *   IN     max     : valeur correspondant à une barre pleine
- *   IN     largeur : largeur de la barre en colonnes
- */
 static void barre_progression(char *dest, size_t taille, long valeur, long max,
                               int largeur)
 {
@@ -387,13 +289,6 @@ static void barre_progression(char *dest, size_t taille, long valeur, long max,
     ajouter(dest, taille, C(TEXTE));
 }
 
-/*
- * Ajoute des cœurs à un tampon : pleins pour les vies restantes, éteints
- * pour les vies perdues.
- *   IN/OUT dest   : tampon
- *   IN     taille : taille du tampon
- *   IN     vies   : vies restantes
- */
 static void coeurs(char *dest, size_t taille, int vies)
 {
     int i;
@@ -408,12 +303,6 @@ static void coeurs(char *dest, size_t taille, int vies)
     ajouter(dest, taille, C(TEXTE));
 }
 
-/*
- * Écrit une durée sous la forme mm:ss (secondes arrondies au-dessus).
- *   OUT dest   : texte
- *   IN  taille : taille du tampon
- *   IN  ms     : durée en millisecondes
- */
 static void format_temps(char *dest, size_t taille, long ms)
 {
     long s = (ms + 999) / 1000;
@@ -424,18 +313,6 @@ static void format_temps(char *dest, size_t taille, long ms)
     snprintf(dest, taille, "%02ld:%02ld", s / 60, s % 60);
 }
 
-/* ======================================================================== */
-/* Écran de jeu                                                              */
-/* ======================================================================== */
-
-/*
- * Apparence d'une case du plateau. Ce qui est "au-dessus" l'emporte : la
- * balle (qui traverse tout), puis le héros, puis le contenu de la case.
- *   IN  n       : niveau
- *   IN  x, y    : case
- *   OUT couleur : couleur à utiliser
- *   Renvoie la chaîne de 2 colonnes à afficher.
- */
 static const char *aspect_case(const Niveau *n, int x, int y, Couleur *couleur)
 {
     int i;
@@ -467,7 +344,6 @@ static const char *aspect_case(const Niveau *n, int x, int y, Couleur *couleur)
         *couleur = n->clignotants_visibles ? COULEUR_BLEU : COULEUR_PIEGE_OFF;
         return n->clignotants_visibles ? AFF_CLIGNOTANT : AFF_CLIGNOTANT_ABSENT;
     case CASE_POUSSABLE:
-        /* un bloc déjà poussé ne bougera plus : il est grisé */
         *couleur = n->deja_pousse[y][x] ? COULEUR_DISCRET : COULEUR_ACCENT;
         return AFF_POUSSABLE;
     case CASE_FLECHE:
@@ -485,15 +361,6 @@ static const char *aspect_case(const Niveau *n, int x, int y, Couleur *couleur)
     }
 }
 
-/*
- * Couleur d'une case du cadre-chronomètre. Les UNITES_TEMPS cases du cadre
- * sont numérotées dans le sens des aiguilles d'une montre à partir du coin
- * haut gauche ; chaque case représente UNITE_TEMPS_MS (2 s). Les cases
- * écoulées s'éteignent ; quand il en reste 10 ou moins, elles passent au rouge.
- *   IN  numero  : numéro de la case du cadre (0 à UNITES_TEMPS - 1)
- *   IN  ecoules : nombre de cases déjà écoulées
- *   Renvoie la couleur de la case.
- */
 static Couleur couleur_unite(int numero, int ecoules)
 {
     if (numero < ecoules) {
@@ -502,12 +369,6 @@ static Couleur couleur_unite(int numero, int ecoules)
     return (UNITES_TEMPS - ecoules <= 10) ? COULEUR_ROUGE : COULEUR_DEGRADE_3;
 }
 
-/*
- * Prépare le panneau d'état affiché à droite du plateau.
- *   OUT p   : panneau rempli
- *   IN  n   : niveau en cours
- *   IN  hud : informations de partie
- */
 static void construire_panneau(Panneau *p, const Niveau *n, const Hud *hud)
 {
     char texte[PANNEAU_OCTETS], valeur[64];
@@ -529,7 +390,6 @@ static void construire_panneau(Panneau *p, const Niveau *n, const Hud *hud)
              restant <= 20000 ? C(ROUGE) : C(TEXTE), valeur);
     panneau_gauche_droite(p, "Temps", texte);
 
-    /* oiseaux : jaunes quand ils sont sauvés */
     texte[0] = '\0';
     for (i = 0; i < OISEAUX_PAR_NIVEAU; i++) {
         ajouter(texte, sizeof texte, i < sauves ? C(JAUNE) : C(SOL));
@@ -540,7 +400,6 @@ static void construire_panneau(Panneau *p, const Niveau *n, const Hud *hud)
     ajouter(texte, sizeof texte, valeur);
     panneau_gauche_droite(p, "Oiseaux", texte);
 
-    /* progression dans la partie : un carré par niveau */
     texte[0] = '\0';
     if (hud->total <= 10) {
         for (i = 1; i <= hud->total; i++) {
@@ -570,10 +429,6 @@ static void construire_panneau(Panneau *p, const Niveau *n, const Hud *hud)
     panneau_fin(p);
 }
 
-/*
- * Affiche, à la place d'une ligne du plateau, un bandeau (mode pause).
- *   IN  texte : texte du bandeau, centré sur la largeur du plateau
- */
 static void ligne_bandeau(const char *texte)
 {
     int largeur = 2 * COLONNES;
@@ -603,16 +458,13 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
     barre_titre(section, hud->en_pause ? "▌▌ PAUSE" : "");
     ligne_vide();
 
-    /* Le plateau et son cadre-chronomètre font LIGNES + 2 lignes ; le
-     * panneau d'état peut être plus haut. */
     nb_lignes = LIGNES + 2 > panneau.nb ? LIGNES + 2 : panneau.nb;
     for (fy = 0; fy < nb_lignes; fy++) {
         Couleur couleur = COULEUR_NORMAL;
-        int y = fy - 1;                 /* ligne du plateau (-1 : cadre haut) */
+        int y = fy - 1;
 
         printf(MARGE);
         if (fy == 0) {
-            /* cadre du haut : cases 0 à COLONNES-1, de gauche à droite */
             choisir_couleur(&couleur, COULEUR_CADRE);
             printf(" ▄");
             for (x = 0; x < COLONNES; x++) {
@@ -622,7 +474,6 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
             choisir_couleur(&couleur, COULEUR_CADRE);
             printf("▄ ");
         } else if (fy == LIGNES + 1) {
-            /* cadre du bas : parcouru de droite à gauche */
             choisir_couleur(&couleur, COULEUR_CADRE);
             printf(" ▀");
             for (x = 0; x < COLONNES; x++) {
@@ -633,8 +484,6 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
             choisir_couleur(&couleur, COULEUR_CADRE);
             printf("▀ ");
         } else if (fy <= LIGNES) {
-            /* côté gauche (parcouru de bas en haut), plateau, côté droit
-             * (parcouru de haut en bas) */
             choisir_couleur(&couleur, couleur_unite(
                 2 * COLONNES + LIGNES + (LIGNES - 1 - y), ecoules));
             printf(" █");
@@ -648,7 +497,7 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
                     const char *aspect = aspect_case(n, x, y, &voulue);
 
                     if (hud->en_pause) {
-                        voulue = COULEUR_GRIS;      /* plateau grisé */
+                        voulue = COULEUR_GRIS;
                     }
                     choisir_couleur(&couleur, voulue);
                     printf("%s", aspect);
@@ -657,7 +506,7 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
             choisir_couleur(&couleur, couleur_unite(COLONNES + y, ecoules));
             printf("█ ");
         } else {
-            espaces(2 * COLONNES + 4);  /* sous le plateau, à côté du panneau */
+            espaces(2 * COLONNES + 4);
         }
         choisir_couleur(&couleur, COULEUR_NORMAL);
         if (fy < panneau.nb) {
@@ -678,7 +527,6 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
         ligne_vide();
     }
     ligne_vide();
-    /* légende : chaque symbole fait 2 colonnes, suivi d'une espace */
     ligne("%s%s%s héros  %s%s%s oiseau  %s%s%s balle  %s%s%s invincible  "
           "%s%s%s cassable  %s%s%s poussable",
           C(VERT), AFF_HEROS, C(DISCRET), C(JAUNE), AFF_OISEAU, C(DISCRET),
@@ -693,12 +541,6 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
     term_fin_image();
 }
 
-/* ======================================================================== */
-/* Menu principal                                                            */
-/* ======================================================================== */
-
-/* Logo "PLUMES" : chaque lettre fait 6 lignes. Les blocs pleins sont
- * colorés en dégradé, les traits (╗ ║ ═ ...) forment une ombre foncée. */
 static const char *const LOGO[6][6] = {
     { "██████╗ ",    "██╔══██╗",    "██████╔╝",    "██╔═══╝ ",    "██║     ",    "╚═╝     "    },
     { "██╗     ",    "██║     ",    "██║     ",    "██║     ",    "███████╗",    "╚══════╝"    },
@@ -708,7 +550,6 @@ static const char *const LOGO[6][6] = {
     { "███████╗",    "██╔════╝",    "███████╗",    "╚════██║",    "███████║",    "╚══════╝"    }
 };
 
-/* Affiche le logo centré, ligne par ligne, avec un dégradé de violet. */
 static void afficher_logo(void)
 {
     static const Couleur DEGRADE[6] = {
@@ -729,7 +570,6 @@ static void afficher_logo(void)
             const char *s = LOGO[lettre][rang];
 
             while (*s != '\0') {
-                /* longueur du caractère UTF-8 d'après son premier octet */
                 unsigned char c = (unsigned char)*s;
                 int octets = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
 
@@ -746,7 +586,6 @@ static void afficher_logo(void)
     }
 }
 
-/* Libellés du menu principal, dans l'ordre des MENU_xxx */
 static const char *const MENU_LIBELLES[MENU_NB_CHOIX] = {
     "Règles du jeu", "Nouvelle partie", "Charger une partie",
     "Mot de passe", "Scores", "Quitter"
@@ -776,8 +615,6 @@ void ecran_menu(int nb_niveaux, int selection, const Score *record)
     ligne_centree(COULEUR_ACCENT, "~ la revanche · sauvez les quatre oiseaux ~");
     ligne_vide();
 
-    /* menu à gauche ; sur la ligne sélectionnée, pas de couleur interne :
-     * le fond de sélection doit couvrir toute la ligne */
     panneau_debut(&menu, 30, "MENU");
     for (i = 0; i < MENU_NB_CHOIX; i++) {
         if (i == selection) {
@@ -791,7 +628,6 @@ void ecran_menu(int nb_niveaux, int selection, const Score *record)
     }
     panneau_fin(&menu);
 
-    /* fonctionnalités du jeu à droite */
     panneau_debut(&atouts, 44, "FONCTIONNALITÉS");
     panneau_texte(&atouts, "%s%s%s %d niveaux · 4 oiseaux en 120 s",
                   C(JAUNE), SYMBOLE_OISEAU, C(TEXTE), nb_niveaux);
@@ -825,18 +661,6 @@ void ecran_menu(int nb_niveaux, int selection, const Score *record)
     term_fin_image();
 }
 
-/* ======================================================================== */
-/* Règles                                                                    */
-/* ======================================================================== */
-
-/*
- * Ligne du tableau des éléments : symbole coloré, nom, description.
- *   IN/OUT p           : panneau
- *   IN     couleur     : couleur du symbole
- *   IN     symbole     : apparence (2 colonnes)
- *   IN     nom         : nom de l'élément
- *   IN     description : rôle de l'élément
- */
 static void ligne_element(Panneau *p, Couleur couleur, const char *symbole,
                           const char *nom, const char *description)
 {
@@ -919,15 +743,6 @@ void ecran_regles(void)
     term_fin_image();
 }
 
-/* ======================================================================== */
-/* Saisie, scores, messages                                                  */
-/* ======================================================================== */
-
-/*
- * Remplit un panneau avec un texte découpé en lignes, mot par mot.
- *   IN/OUT p     : panneau déjà commencé
- *   IN     texte : texte à découper
- */
 static void panneau_paragraphe(Panneau *p, const char *texte)
 {
     char ligne_texte[PANNEAU_OCTETS] = "";
@@ -978,7 +793,6 @@ void ecran_saisie(const char *titre, const char *explication,
     ligne_vide();
     ligne("%s(laissez vide puis appuyez sur Entrée pour annuler)", C(DISCRET));
     ligne_vide();
-    /* la saisie se fait juste après cette invite (voir main.c) */
     printf(MARGE "%s%s %s%s : %s", C(ACCENT), SYMBOLE_CHOIX, C(TEXTE),
            question, C(JAUNE));
     term_fin_image();
@@ -1012,8 +826,6 @@ void ecran_scores(const Score scores[], int nb, int rang_surligne)
                              : i == 1 ? COULEUR_ARGENT
                              : i == 2 ? COULEUR_BRONZE : COULEUR_DISCRET;
 
-            /* sur la ligne surlignée, pas de couleur interne : le fond
-             * de sélection doit couvrir toute la ligne */
             texte[0] = '\0';
             snprintf(s, sizeof s, "%s%s %3d.   %s",
                      actif ? "" : term_couleur(medaille),
@@ -1052,10 +864,6 @@ void ecran_message(const char *titre, const char *texte)
     invite_touche("continuer");
     term_fin_image();
 }
-
-/* ======================================================================== */
-/* Fin de niveau, fin de partie                                              */
-/* ======================================================================== */
 
 #define LARGEUR_BILAN 56
 #define RETRAIT_BILAN ((LARGEUR_ECRAN - LARGEUR_BILAN) / 2)
@@ -1135,7 +943,6 @@ void ecran_fin_partie(int victoire, int niveau_atteint, const Partie *partie,
     afficher_panneaux(&cadre, NULL, RETRAIT_BILAN);
 
     if (record) {
-        /* le nom est saisi juste après cette invite (voir main.c) */
         ligne_vide();
         printf(MARGE);
         espaces(RETRAIT_BILAN);
