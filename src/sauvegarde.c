@@ -5,7 +5,7 @@
 
 #include "config.h"
 
-#define ENTETE "PLUMES-SAUVEGARDE 1"
+#define ENTETE "SNOOPY-SAUVEGARDE 1"
 
 int sauvegarde_nom_fichier(const char *nom, char *chemin, size_t taille)
 {
@@ -135,7 +135,7 @@ int sauvegarde_lire(const char *chemin, int nb_niveaux, Niveau *n,
         || numero < 1 || numero > nb_niveaux) {
         fclose(f);
         snprintf(erreur, taille_erreur,
-                 "\"%s\" n'est pas une sauvegarde de PLUMES valide.", chemin);
+                 "\"%s\" n'est pas une sauvegarde de SNOOPY valide.", chemin);
         return 0;
     }
 

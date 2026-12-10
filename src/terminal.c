@@ -208,6 +208,32 @@ void term_curseur(int visible)
     }
 }
 
+static int taille_fenetre(int *largeur, int *hauteur)
+{
+    CONSOLE_SCREEN_BUFFER_INFO info;
+
+    if (!GetConsoleScreenBufferInfo(sortie, &info)) {
+        return 0;
+    }
+    *largeur = info.srWindow.Right - info.srWindow.Left + 1;
+    *hauteur = info.srWindow.Bottom - info.srWindow.Top + 1;
+    return 1;
+}
+
+int term_largeur(void)
+{
+    int l, h;
+
+    return taille_fenetre(&l, &h) ? l : 80;
+}
+
+int term_hauteur(void)
+{
+    int l, h;
+
+    return taille_fenetre(&l, &h) ? h : 25;
+}
+
 long term_millis(void)
 {
     return (long)(GetTickCount() - tick_depart);
@@ -221,6 +247,7 @@ void term_pause_ms(int ms)
 #else
 
 #include <signal.h>
+#include <sys/ioctl.h>
 #include <sys/select.h>
 #include <termios.h>
 #include <time.h>
@@ -385,6 +412,30 @@ void term_curseur(int visible)
 {
     printf(visible ? "\033[?25h" : "\033[?25l");
     fflush(stdout);
+}
+
+int term_largeur(void)
+{
+#ifdef TIOCGWINSZ
+    struct winsize w;
+
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == 0 && w.ws_col > 0) {
+        return w.ws_col;
+    }
+#endif
+    return 80;
+}
+
+int term_hauteur(void)
+{
+#ifdef TIOCGWINSZ
+    struct winsize w;
+
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == 0 && w.ws_row > 0) {
+        return w.ws_row;
+    }
+#endif
+    return 24;
 }
 
 long term_millis(void)

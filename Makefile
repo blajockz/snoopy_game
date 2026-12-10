@@ -4,10 +4,10 @@ SRC     := $(wildcard src/*.c)
 ENTETES := $(wildcard include/*.h)
 
 ifeq ($(OS),Windows_NT)
-    EXE := plumes.exe
+    EXE := snoopy.exe
     RM  := del /Q
 else
-    EXE := plumes
+    EXE := snoopy
     RM  := rm -f
 endif
 

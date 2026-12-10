@@ -65,6 +65,10 @@ void term_curseur(int visible);
 
 const char *term_couleur(Couleur c);
 
+/* Taille visible de la fenêtre du terminal, en colonnes et en lignes. */
+int  term_largeur(void);
+int  term_hauteur(void);
+
 long term_millis(void);
 
 void term_pause_ms(int ms);

@@ -246,7 +246,7 @@ int main(void)
             break;
         default:
             term_effacer();
-            printf("%s%s%s Merci d'avoir joué à PLUMES. À bientôt !%s\n",
+            printf("%s%s%s Merci d'avoir joué à SNOOPY. À bientôt !%s\n",
                    term_couleur(COULEUR_JAUNE), SYMBOLE_OISEAU,
                    term_couleur(COULEUR_ACCENT), term_couleur(COULEUR_NORMAL));
             fflush(stdout);

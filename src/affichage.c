@@ -6,13 +6,92 @@
 
 #include "config.h"
 
-#define MARGE            "  "
 #define LARGEUR_ECRAN    76
 #define ECART            2
 #define LARGEUR_PANNEAU  28
 #define UNITES_TEMPS     ((int)(TEMPS_NIVEAU_MS / UNITE_TEMPS_MS))
 
 #define C(x) term_couleur(COULEUR_##x)
+
+/* Chaque écran est d'abord composé dans ce tampon, puis affiché centré
+   (horizontalement et verticalement) dans la fenêtre du terminal. */
+#define IMAGE_OCTETS     (1 << 17)
+
+static char   image[IMAGE_OCTETS];
+static size_t taille_image;
+
+static void vecrire(const char *format, va_list arguments)
+{
+    int n;
+
+    if (taille_image + 1 >= sizeof image) {
+        return;
+    }
+    n = vsnprintf(image + taille_image, sizeof image - taille_image, format,
+                  arguments);
+    if (n > 0) {
+        taille_image += (size_t)n;
+        if (taille_image >= sizeof image) {
+            taille_image = sizeof image - 1;
+        }
+    }
+}
+
+static void ecrire(const char *format, ...)
+{
+    va_list arguments;
+
+    va_start(arguments, format);
+    vecrire(format, arguments);
+    va_end(arguments);
+}
+
+static void fin_ligne(void)
+{
+    ecrire("\n");
+}
+
+static void debut_image(void)
+{
+    taille_image = 0;
+    image[0] = '\0';
+}
+
+static void fin_image(void)
+{
+    int largeur = term_largeur();
+    int hauteur = term_hauteur();
+    int nb_lignes = 0;
+    int gauche, haut;
+    const char *p, *fin;
+
+    for (p = image; *p != '\0'; p++) {
+        if (*p == '\n') {
+            nb_lignes++;
+        }
+    }
+    if (taille_image > 0 && image[taille_image - 1] != '\n') {
+        nb_lignes++;
+    }
+    gauche = largeur > LARGEUR_ECRAN ? (largeur - LARGEUR_ECRAN) / 2 : 0;
+    haut = hauteur > nb_lignes ? (hauteur - nb_lignes) / 2 : 0;
+
+    term_debut_image();
+    while (haut-- > 0) {
+        term_fin_ligne();
+    }
+    for (p = image; *p != '\0'; p = fin + 1) {
+        printf("%*s", gauche, "");
+        fin = strchr(p, '\n');
+        if (fin == NULL) {
+            fputs(p, stdout);
+            break;
+        }
+        fwrite(p, 1, (size_t)(fin - p), stdout);
+        term_fin_ligne();
+    }
+    term_fin_image();
+}
 
 static int largeur_visible(const char *s)
 {
@@ -65,41 +144,40 @@ static void ajouter_cale(char *dest, size_t taille, const char *s, int largeur)
 static void espaces(int n)
 {
     while (n-- > 0) {
-        putchar(' ');
+        ecrire(" ");
     }
 }
 
 static void choisir_couleur(Couleur *courante, Couleur voulue)
 {
     if (*courante != voulue) {
-        printf("%s", term_couleur(voulue));
+        ecrire("%s", term_couleur(voulue));
         *courante = voulue;
     }
 }
 
 static void ligne_vide(void)
 {
-    term_fin_ligne();
+    fin_ligne();
 }
 
 static void ligne(const char *format, ...)
 {
     va_list arguments;
 
-    printf(MARGE "%s", C(TEXTE));
+    ecrire("%s", C(TEXTE));
     va_start(arguments, format);
-    vprintf(format, arguments);
+    vecrire(format, arguments);
     va_end(arguments);
-    printf("%s", C(NORMAL));
-    term_fin_ligne();
+    ecrire("%s", C(NORMAL));
+    fin_ligne();
 }
 
 static void ligne_centree(Couleur couleur, const char *texte)
 {
-    printf(MARGE);
     espaces((LARGEUR_ECRAN - largeur_visible(texte)) / 2);
-    printf("%s%s%s", term_couleur(couleur), texte, C(NORMAL));
-    term_fin_ligne();
+    ecrire("%s%s%s", term_couleur(couleur), texte, C(NORMAL));
+    fin_ligne();
 }
 
 static void barre_titre(const char *section, const char *droite)
@@ -107,29 +185,28 @@ static void barre_titre(const char *section, const char *droite)
     char gauche[64], milieu[160], fin[64];
     int vide;
 
-    snprintf(gauche, sizeof gauche, " %s PLUMES ", SYMBOLE_OISEAU);
+    snprintf(gauche, sizeof gauche, " %s SNOOPY ", SYMBOLE_OISEAU);
     snprintf(milieu, sizeof milieu, "%s%s", section[0] ? "│ " : "", section);
     snprintf(fin, sizeof fin, "%s ", droite);
     vide = LARGEUR_ECRAN - largeur_visible(gauche) - largeur_visible(milieu)
          - largeur_visible(fin);
 
-    printf(MARGE "%s%s%s%s", C(BARRE), gauche, C(BARRE_DOUX), milieu);
+    ecrire("%s%s%s%s", C(BARRE), gauche, C(BARRE_DOUX), milieu);
     espaces(vide);
-    printf("%s%s%s", C(BARRE), fin, C(NORMAL));
-    term_fin_ligne();
+    ecrire("%s%s%s", C(BARRE), fin, C(NORMAL));
+    fin_ligne();
 }
 
 static void ligne_aide(const char *const paires[], int nb_paires)
 {
     int i;
 
-    printf(MARGE);
     for (i = 0; i < nb_paires; i++) {
-        printf("%s %s %s %s%s", C(TOUCHE), paires[2 * i], C(DISCRET),
+        ecrire("%s %s %s %s%s", C(TOUCHE), paires[2 * i], C(DISCRET),
                paires[2 * i + 1], i + 1 < nb_paires ? "   " : "");
     }
-    printf("%s", C(NORMAL));
-    term_fin_ligne();
+    ecrire("%s", C(NORMAL));
+    fin_ligne();
 }
 
 static void invite_touche(const char *action)
@@ -257,18 +334,17 @@ static void afficher_panneaux(const Panneau *gauche, const Panneau *droite,
         nb = droite->nb;
     }
     for (i = 0; i < nb; i++) {
-        printf(MARGE);
         espaces(retrait);
         if (i < gauche->nb) {
-            printf("%s", gauche->l[i]);
+            ecrire("%s", gauche->l[i]);
         } else {
             espaces(gauche->largeur);
         }
         if (droite != NULL && i < droite->nb) {
             espaces(ECART);
-            printf("%s", droite->l[i]);
+            ecrire("%s", droite->l[i]);
         }
-        term_fin_ligne();
+        fin_ligne();
     }
 }
 
@@ -434,9 +510,9 @@ static void ligne_bandeau(const char *texte)
     int largeur = 2 * COLONNES;
     int avant = (largeur - largeur_visible(texte)) / 2;
 
-    printf("%s", C(SELECTION));
+    ecrire("%s", C(SELECTION));
     espaces(avant);
-    printf("%s", texte);
+    ecrire("%s", texte);
     espaces(largeur - avant - largeur_visible(texte));
 }
 
@@ -452,7 +528,7 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
     }
     construire_panneau(&panneau, n, hud);
 
-    term_debut_image();
+    debut_image();
     snprintf(section, sizeof section, "Niveau %d/%d · %s", n->numero,
              hud->total, n->nom);
     barre_titre(section, hud->en_pause ? "▌▌ PAUSE" : "");
@@ -463,30 +539,29 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
         Couleur couleur = COULEUR_NORMAL;
         int y = fy - 1;
 
-        printf(MARGE);
         if (fy == 0) {
             choisir_couleur(&couleur, COULEUR_CADRE);
-            printf(" ▄");
+            ecrire(" ▄");
             for (x = 0; x < COLONNES; x++) {
                 choisir_couleur(&couleur, couleur_unite(x, ecoules));
-                printf("▄▄");
+                ecrire("▄▄");
             }
             choisir_couleur(&couleur, COULEUR_CADRE);
-            printf("▄ ");
+            ecrire("▄ ");
         } else if (fy == LIGNES + 1) {
             choisir_couleur(&couleur, COULEUR_CADRE);
-            printf(" ▀");
+            ecrire(" ▀");
             for (x = 0; x < COLONNES; x++) {
                 choisir_couleur(&couleur, couleur_unite(
                     COLONNES + LIGNES + (COLONNES - 1 - x), ecoules));
-                printf("▀▀");
+                ecrire("▀▀");
             }
             choisir_couleur(&couleur, COULEUR_CADRE);
-            printf("▀ ");
+            ecrire("▀ ");
         } else if (fy <= LIGNES) {
             choisir_couleur(&couleur, couleur_unite(
                 2 * COLONNES + LIGNES + (LIGNES - 1 - y), ecoules));
-            printf(" █");
+            ecrire(" █");
             if (hud->en_pause && (y == LIGNES / 2 - 1 || y == LIGNES / 2)) {
                 ligne_bandeau(y == LIGNES / 2 - 1 ? "▌▌  PAUSE"
                                                   : "P pour reprendre");
@@ -500,20 +575,20 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
                         voulue = COULEUR_GRIS;
                     }
                     choisir_couleur(&couleur, voulue);
-                    printf("%s", aspect);
+                    ecrire("%s", aspect);
                 }
             }
             choisir_couleur(&couleur, couleur_unite(COLONNES + y, ecoules));
-            printf("█ ");
+            ecrire("█ ");
         } else {
             espaces(2 * COLONNES + 4);
         }
         choisir_couleur(&couleur, COULEUR_NORMAL);
         if (fy < panneau.nb) {
             espaces(3);
-            printf("%s", panneau.l[fy]);
+            ecrire("%s", panneau.l[fy]);
         }
-        term_fin_ligne();
+        fin_ligne();
     }
 
     ligne_vide();
@@ -538,16 +613,16 @@ void afficher_plateau(const Niveau *n, const Hud *hud)
           C(CYAN), AFF_FLECHE_NEUVE, C(DISCRET), C(ROUGE), AFF_PIEGE, C(DISCRET),
           C(BLEU), AFF_CLIGNOTANT, C(DISCRET), C(PIEGE_OFF),
           AFF_CLIGNOTANT_ABSENT, C(DISCRET), C(DEGRADE_3), C(DISCRET));
-    term_fin_image();
+    fin_image();
 }
 
 static const char *const LOGO[6][6] = {
+    { "███████╗",    "██╔════╝",    "███████╗",    "╚════██║",    "███████║",    "╚══════╝"    },
+    { "███╗   ██╗",  "████╗  ██║",  "██╔██╗ ██║",  "██║╚██╗██║",  "██║ ╚████║",  "╚═╝  ╚═══╝"  },
+    { " ██████╗ ",   "██╔═══██╗",   "██║   ██║",   "██║   ██║",   "╚██████╔╝",   " ╚═════╝ "   },
+    { " ██████╗ ",   "██╔═══██╗",   "██║   ██║",   "██║   ██║",   "╚██████╔╝",   " ╚═════╝ "   },
     { "██████╗ ",    "██╔══██╗",    "██████╔╝",    "██╔═══╝ ",    "██║     ",    "╚═╝     "    },
-    { "██╗     ",    "██║     ",    "██║     ",    "██║     ",    "███████╗",    "╚══════╝"    },
-    { "██╗   ██╗",   "██║   ██║",   "██║   ██║",   "██║   ██║",   "╚██████╔╝",   " ╚═════╝ "   },
-    { "███╗   ███╗", "████╗ ████║", "██╔████╔██║", "██║╚██╔╝██║", "██║ ╚═╝ ██║", "╚═╝     ╚═╝" },
-    { "███████╗",    "██╔════╝",    "█████╗  ",    "██╔══╝  ",    "███████╗",    "╚══════╝"    },
-    { "███████╗",    "██╔════╝",    "███████╗",    "╚════██║",    "███████║",    "╚══════╝"    }
+    { "██╗   ██╗",   "╚██╗ ██╔╝",   " ╚████╔╝ ",   "  ╚██╔╝  ",   "   ██║   ",   "   ╚═╝   "   }
 };
 
 static void afficher_logo(void)
@@ -564,7 +639,6 @@ static void afficher_logo(void)
     for (rang = 0; rang < 6; rang++) {
         Couleur couleur = COULEUR_NORMAL;
 
-        printf(MARGE);
         espaces((LARGEUR_ECRAN - largeur) / 2);
         for (lettre = 0; lettre < 6; lettre++) {
             const char *s = LOGO[lettre][rang];
@@ -577,12 +651,12 @@ static void afficher_logo(void)
                     choisir_couleur(&couleur, strncmp(s, "█", 3) == 0
                                               ? DEGRADE[rang] : COULEUR_OMBRE);
                 }
-                fwrite(s, 1, (size_t)octets, stdout);
+                ecrire("%.*s", octets, s);
                 s += octets;
             }
         }
-        printf("%s", C(NORMAL));
-        term_fin_ligne();
+        ecrire("%s", C(NORMAL));
+        fin_ligne();
     }
 }
 
@@ -609,7 +683,7 @@ void ecran_menu(int nb_niveaux, int selection, const Score *record)
     char texte[PANNEAU_OCTETS];
     int i;
 
-    term_debut_image();
+    debut_image();
     ligne_vide();
     afficher_logo();
     ligne_centree(COULEUR_ACCENT, "~ la revanche · sauvez les quatre oiseaux ~");
@@ -658,7 +732,7 @@ void ecran_menu(int nb_niveaux, int selection, const Score *record)
     }
     ligne_vide();
     ligne_aide(aide, 4);
-    term_fin_image();
+    fin_image();
 }
 
 static void ligne_element(Panneau *p, Couleur couleur, const char *symbole,
@@ -680,7 +754,7 @@ void ecran_regles(void)
     static Panneau elements, regles, commandes;
     static const char *const aide[] = { "une touche", "retour au menu" };
 
-    term_debut_image();
+    debut_image();
     barre_titre("Règles du jeu", "");
     ligne_vide();
 
@@ -740,7 +814,7 @@ void ecran_regles(void)
 
     ligne_vide();
     ligne_aide(aide, 1);
-    term_fin_image();
+    fin_image();
 }
 
 static void panneau_paragraphe(Panneau *p, const char *texte)
@@ -783,7 +857,7 @@ void ecran_saisie(const char *titre, const char *explication,
 {
     static Panneau cadre;
 
-    term_debut_image();
+    debut_image();
     barre_titre(titre, "");
     ligne_vide();
     panneau_debut(&cadre, LARGEUR_ECRAN, titre);
@@ -793,9 +867,9 @@ void ecran_saisie(const char *titre, const char *explication,
     ligne_vide();
     ligne("%s(laissez vide puis appuyez sur Entrée pour annuler)", C(DISCRET));
     ligne_vide();
-    printf(MARGE "%s%s %s%s : %s", C(ACCENT), SYMBOLE_CHOIX, C(TEXTE),
+    ecrire("%s%s %s%s : %s", C(ACCENT), SYMBOLE_CHOIX, C(TEXTE),
            question, C(JAUNE));
-    term_fin_image();
+    fin_image();
 }
 
 void ecran_scores(const Score scores[], int nb, int rang_surligne)
@@ -805,7 +879,7 @@ void ecran_scores(const Score scores[], int nb, int rang_surligne)
     char texte[PANNEAU_OCTETS], s[96];
     int i;
 
-    term_debut_image();
+    debut_image();
     barre_titre("Scores", "");
     ligne_vide();
 
@@ -847,14 +921,14 @@ void ecran_scores(const Score scores[], int nb, int rang_surligne)
 
     ligne_vide();
     ligne_aide(aide, 1);
-    term_fin_image();
+    fin_image();
 }
 
 void ecran_message(const char *titre, const char *texte)
 {
     static Panneau cadre;
 
-    term_debut_image();
+    debut_image();
     barre_titre(titre, "");
     ligne_vide();
     panneau_debut(&cadre, LARGEUR_ECRAN, titre);
@@ -862,7 +936,7 @@ void ecran_message(const char *titre, const char *texte)
     panneau_fin(&cadre);
     afficher_panneaux(&cadre, NULL, 0);
     invite_touche("continuer");
-    term_fin_image();
+    fin_image();
 }
 
 #define LARGEUR_BILAN 56
@@ -875,7 +949,7 @@ void ecran_fin_niveau(const Niveau *n, int total, const Bilan *bilan,
     char section[96], texte[PANNEAU_OCTETS], temps[16];
     long secondes = bilan->temps_restant_ms / 1000;
 
-    term_debut_image();
+    debut_image();
     snprintf(section, sizeof section, "Niveau %d/%d terminé", n->numero, total);
     barre_titre(section, "");
     ligne_vide();
@@ -910,7 +984,7 @@ void ecran_fin_niveau(const Niveau *n, int total, const Bilan *bilan,
     afficher_panneaux(&cadre, NULL, RETRAIT_BILAN);
 
     invite_touche(n->numero < total ? "niveau suivant" : "continuer");
-    term_fin_image();
+    fin_image();
 }
 
 void ecran_fin_partie(int victoire, int niveau_atteint, const Partie *partie,
@@ -919,7 +993,7 @@ void ecran_fin_partie(int victoire, int niveau_atteint, const Partie *partie,
     static Panneau cadre;
     char texte[PANNEAU_OCTETS];
 
-    term_debut_image();
+    debut_image();
     barre_titre(victoire ? "Victoire" : "Game Over", "");
     ligne_vide();
     ligne_vide();
@@ -944,12 +1018,11 @@ void ecran_fin_partie(int victoire, int niveau_atteint, const Partie *partie,
 
     if (record) {
         ligne_vide();
-        printf(MARGE);
         espaces(RETRAIT_BILAN);
-        printf("%s%s Nouveau record !%s Votre nom : %s", C(JAUNE),
+        ecrire("%s%s Nouveau record !%s Votre nom : %s", C(JAUNE),
                SYMBOLE_OISEAU, C(ACCENT), C(TEXTE));
     } else {
         invite_touche("retour au menu");
     }
-    term_fin_image();
+    fin_image();
 }

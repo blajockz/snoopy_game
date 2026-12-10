@@ -1,4 +1,4 @@
-# PLUMES · la revanche
+# SNOOPY · la revanche
 
 Projet de programmation en C (ING3) : un jeu de réflexion en **temps réel**,
 entièrement en **mode console**, sans bibliothèque externe. Le héros `☺` doit
@@ -11,7 +11,7 @@ panneaux encadrés et un **cadre-chronomètre** autour du plateau. Chaque case
 du cadre vaut 2 secondes et s'éteint quand le temps passe.
 
 ```
-   ♫ PLUMES │ Niveau 6/6 · Le grand final
+   ♫ SNOOPY │ Niveau 6/6 · Le grand final
 
    ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄    ╭─ PARTIE ─────────────────╮
    █· · ██· · · · · · · · · · · · · · ██· ♫ █    │ Vies               ♥ ♥ ♥ │
@@ -36,9 +36,9 @@ Terminal conseillé : 80 colonnes x 24 lignes minimum.
 
 | Système | Commandes |
 |---|---|
-| Windows (MinGW) | double-clic sur `build.bat`, ou `mingw32-make` puis `plumes.exe` |
-| Linux / macOS | `make` puis `./plumes` (ou `make run`) |
-| Sans make | `gcc -std=c99 -Wall -Wextra -O2 -Iinclude src/*.c -o plumes` |
+| Windows (MinGW) | double-clic sur `build.bat`, ou `mingw32-make` puis `snoopy.exe` |
+| Linux / macOS | `make` puis `./snoopy` (ou `make run`) |
+| Sans make | `gcc -std=c99 -Wall -Wextra -O2 -Iinclude src/*.c -o snoopy` |
 
 Sous Windows, utiliser l'invite de commandes, PowerShell ou Windows Terminal
 (pas « Git Bash »). L'interface demande Windows 10 ou plus récent et une
